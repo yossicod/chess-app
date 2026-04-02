@@ -1,0 +1,177 @@
+<div class="chess-app-container">
+  <!-- Main Board Section - Top -->
+  <div class="main-board-section">
+    <div class="board-header">
+      <div class="game-info-bar">
+        <div class="turn-indicator">
+          <span class="turn-label">תור:</span>
+          <span class="turn-player" [class.white-turn]="chessBoardInstance.playerColor === 0" [class.black-turn]="chessBoardInstance.playerColor === 1">
+            {{ currentTurnLabel }}
+          </span>
+          <span class="game-status" [class.check]="isCheckmate || chessBoardInstance.isInCheck(chessBoardInstance.playerColor)">
+            {{ gameStatusMessage }}
+          </span>
+        </div>
+        <div class="timers-display">
+          <div class="timer white-timer" [class.active]="chessBoardInstance.playerColor === 0">
+            <span class="timer-icon">⚪</span>
+            <span class="timer-text">{{ whiteTimeString }}</span>
+          </div>
+          <div class="timer black-timer" [class.active]="chessBoardInstance.playerColor === 1">
+            <span class="timer-icon">⚫</span>
+            <span class="timer-text">{{ blackTimeString }}</span>
+          </div>
+        </div>
+        <div class="game-controls">
+          <button class="control-btn primary" (click)="startNewGame()">משחק חדש</button>
+          <button class="control-btn secondary" (click)="undoLastMove()" [disabled]="!canUndo">בטל</button>
+          <button class="control-btn secondary" (click)="flipBoard()">הפוך</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="chess-board-container">
+      <div class="chess-board" [class.flipped]="isBoardFlipped" [ngClass]="getBoardThemeClass()">
+        <div *ngFor="let row of chessBoardView; let x = index" class="row">
+          <div *ngFor="let piece of row; let y = index"
+              class="square"
+              [ngClass]="{
+                'dark': isSquareDark(x, y),
+                'light': !isSquareDark(x, y),
+                'selected-square': isSquareSelected(x, y),
+                'last-move-square': isLastMoveSquare(x, y),
+                'last-move-path': isLastMovePathSquare(x, y),
+                'check-square': isKingInCheck(x, y)
+              }"
+              (click)="selectingpiece(x, y)">
+
+            <span class="coord rank-label" *ngIf="y === 0">{{ getRankLabel(x, isBoardFlipped) }}</span>
+            <span class="coord file-label" *ngIf="x === 0">{{ getFileLabel(y, isBoardFlipped) }}</span>
+
+            <span class="piece" [ngClass]="[getPieceThemeClass(), getPieceColorClass(piece)]">
+              {{ getPieceSymbol(piece) }}
+            </span>
+            <span
+              *ngIf="isSquareSafeForSelectedPiece(x, y)"
+              class="safe-square-dot"
+              [ngClass]="{ 'capture-dot': isCaptureMoveForSelectedPiece(x, y) }"
+            ></span>
+
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Side Panel - Compact -->
+  <div class="side-panel-compact">
+    <!-- Search/Selection Panel -->
+    <div class="search-panel">
+      <div class="search-header">
+        <h3 class="search-title">🎨 התאמה אישית</h3>
+      </div>
+
+      <div class="search-section">
+        <label class="search-label">🎯 מצב משחק</label>
+        <div class="search-options">
+          <button class="option-btn" [class.selected]="gameMode === 'blitz'" (click)="setGameMode('blitz')">⚡ בליץ</button>
+          <button class="option-btn" [class.selected]="gameMode === 'rapid'" (click)="setGameMode('rapid')">🏃 מהיר</button>
+          <button class="option-btn" [class.selected]="gameMode === 'classical'" (click)="setGameMode('classical')">👑 קלאסי</button>
+          <button class="option-btn" [class.selected]="gameMode === 'classic'" (click)="setGameMode('classic')">🎮 רגיל</button>
+        </div>
+      </div>
+
+      <div class="search-section">
+        <label class="search-label">🎨 עיצוב לוח</label>
+        <div class="search-options">
+          <button class="option-btn" [class.selected]="boardTheme === 'classic'" (click)="setBoardTheme('classic')">♟️ קלאסי</button>
+          <button class="option-btn" [class.selected]="boardTheme === 'wood'" (click)="setBoardTheme('wood')">🌳 עץ</button>
+          <button class="option-btn" [class.selected]="boardTheme === 'marble'" (click)="setBoardTheme('marble')">💎 שיש</button>
+          <button class="option-btn" [class.selected]="boardTheme === 'neon'" (click)="setBoardTheme('neon')">🌈 ניאון</button>
+          <button class="option-btn" [class.selected]="boardTheme === 'chesscom'" (click)="setBoardTheme('chesscom')">♛ Chess.com</button>
+        </div>
+      </div>
+
+      <div class="search-section">
+        <label class="search-label">⚙️ סגנון חיילים</label>
+        <div class="search-options">
+          <button class="option-btn" [class.selected]="pieceTheme === 'standard'" (click)="setPieceTheme('standard')">📝 סטנדרטי</button>
+          <button class="option-btn" [class.selected]="pieceTheme === 'modern'" (click)="setPieceTheme('modern')">✨ מודרני</button>
+          <button class="option-btn" [class.selected]="pieceTheme === 'retro'" (click)="setPieceTheme('retro')">📼 רטרו</button>
+          <button class="option-btn" [class.selected]="pieceTheme === 'cute'" (click)="setPieceTheme('cute')">😊 חמוד</button>
+          <button class="option-btn" [class.selected]="pieceTheme === 'chesscom'" (click)="setPieceTheme('chesscom')">♛ Chess.com</button>
+        </div>
+      </div>
+
+      <div class="search-section">
+        <label class="search-label">🔊 הגדרות</label>
+        <div class="settings-options">
+          <label class="setting-toggle">
+            <input type="checkbox" [(ngModel)]="soundEnabled">
+            <span class="toggle-slider"></span>
+            <span class="toggle-label">צלילים</span>
+          </label>
+        </div>
+      </div>
+    </div>
+
+    <!-- Clock & Time Control -->
+    <div class="clock-panel">
+      <h4 class="panel-title">⏱️ שעון</h4>
+      <div class="timer-row">
+        <div class="timer-box">
+          <span class="timer-label">לבן</span>
+          <strong>{{ whiteTimeString }}</strong>
+        </div>
+        <div class="timer-box">
+          <span class="timer-label">שחור</span>
+          <strong>{{ blackTimeString }}</strong>
+        </div>
+      </div>
+      <div class="custom-time-control">
+        <label>דקה:</label>
+        <input type="number" min="1" max="60" [(ngModel)]="customMinutes" />
+        <label>שניה:</label>
+        <input type="number" min="0" max="59" [(ngModel)]="customSeconds" />
+        <button class="control-btn primary" (click)="applyCustomTime()">קבע זמן מותאם</button>
+      </div>
+      <div class="time-mode-buttons">
+        <button class="mode-btn" [class.active]="gameMode==='bullet'" (click)="setGameMode('bullet')">Bullet</button>
+        <button class="mode-btn" [class.active]="gameMode==='blitz'" (click)="setGameMode('blitz')">Blitz</button>
+        <button class="mode-btn" [class.active]="gameMode==='rapid'" (click)="setGameMode('rapid')">Rapid</button>
+        <button class="mode-btn" [class.active]="gameMode==='classical'" (click)="setGameMode('classical')">Classical</button>
+        <button class="mode-btn" [class.active]="gameMode==='custom'" (click)="setGameMode('custom')">Custom</button>
+      </div>
+    </div>
+
+    <!-- Game Stats - Compact -->
+    <div class="stats-panel">
+      <div class="stat-item">
+        <span class="stat-icon">🔢</span>
+        <span class="stat-label">מהלכים:</span>
+        <span class="stat-value">{{ moveCount }}</span>
+      </div>
+      <div class="stat-item">
+        <span class="stat-icon">🎯</span>
+        <span class="stat-label">נאכלו:</span>
+        <span class="stat-value">{{ capturedPiecesCount }}</span>
+      </div>
+      <div class="stat-item">
+        <span class="stat-icon">📊</span>
+        <span class="stat-label">יתרון:</span>
+        <span class="stat-value advantage" [style.color]="getAdvantageColor()">{{ getPositionAdvantage() }}</span>
+      </div>
+    </div>
+
+    <!-- Move History - Compact -->
+    <div class="history-panel">
+      <h4 class="history-title">📜 מהלך אחרון</h4>
+      <div class="move-list" #moveList>
+        <div *ngFor="let move of getRecentMoves()" class="move-item" [class.recent]="move.index === currentMoveIndex">
+          <div class="notation">{{ move.index + 1 }}. {{ move.notation }}</div>
+          <div class="english">{{ move.english }}</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
