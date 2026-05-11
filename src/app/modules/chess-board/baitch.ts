@@ -1,17 +1,16 @@
 import { Component, ElementRef, ViewChild, AfterViewInit } from "@angular/core";
 import { ChessBoard } from "../../chess-logic/pieces/chess-board";
-import { Color, Coords, FENChar, SafeSquare } from "../../chess-logic/pieces/models";
+import { Color, Coords, FENChar, SafeSquare, GameState, CastlingRights, Move, MoveType } from "../../chess-logic/pieces/models";
 import { Stockfish, StockfishSuggestion } from "../../services/stockfish";
-import { NgClass, NgForOf, NgIf } from '@angular/common';
+import { GameDbService, SavedGame } from "../../services/game-db.service";
+import { NgClass, NgForOf, NgIf, DatePipe } from '@angular/common';
 import { FormsModule } from "@angular/forms";
 @Component({
     selector: "app-chess-board",
     standalone: true, // <--- חשוב מאוד!
     templateUrl: "./chess-board.html",
     styleUrls: ["./chess-board.css"],
-    imports: [NgClass, NgForOf, NgIf, FormsModule] // השאר ריק, כי אתה משתמש ב-@for ב-HTML
- // השאר ריק, כי אתה משתמש ב-@for ב-HTML
- // השאר ריק, כי אתה משתמש ב-@for ב-HTML
+    imports: [NgClass, NgForOf, NgIf, DatePipe, FormsModule] // השאר ריק, כי אתה משתמש ב-@for ב-HTML
 })
 export class ChessBoardComponent implements AfterViewInit {
     @ViewChild('moveList') moveList?: ElementRef<HTMLDivElement>;
@@ -48,6 +47,13 @@ export class ChessBoardComponent implements AfterViewInit {
     public isCheckmate: boolean = false;
     public isStalemate: boolean = false;
     public analysisModalOpen: boolean = false;
+    public savedGames: SavedGame[] = [];
+    public selectedSavedGameId: string | null = null;
+    public saveStatusMessage: string = '';
+    public activeTab: string = 'settings'; // Default tab
+    public historicalMoves: Move[] = [];
+    public boardReloader = 0; // לתגובתיות UI
+
     public analysisScore: number = 0;
     public analysisLine: string[] = [];
     public stockfishSuggestion: string = '';
@@ -60,7 +66,7 @@ export class ChessBoardComponent implements AfterViewInit {
     public isDragging: boolean = false;
     public showMoveTrail: boolean = true;
 
-    constructor(private stockfish: Stockfish) {
+    constructor(private stockfish: Stockfish, private gameDb: GameDbService) {
         this.initializeTimers();
         this.startGameTimer();
     }
@@ -77,6 +83,10 @@ export class ChessBoardComponent implements AfterViewInit {
 
     ngOnInit() {
         this.saveBoardState();
+        this.savedGames = this.gameDb.getAllGames();
+        if (this.savedGames.length > 0) {
+            this.selectedSavedGameId = this.savedGames[0].id;
+        }
     }
 
     ngAfterViewInit(): void {
@@ -92,6 +102,7 @@ export class ChessBoardComponent implements AfterViewInit {
         this.moveCount = 0;
         this.capturedPiecesCount = 0;
         this.moveHistory = [];
+        this.historicalMoves = [];
         this.currentMoveIndex = -1;
         this.canUndo = false;
         this.lastMove = null;
@@ -119,6 +130,7 @@ export class ChessBoardComponent implements AfterViewInit {
             // Note: This is a simplified undo - in a real implementation you'd need to restore the full ChessBoard state
             this.moveCount--;
             this.moveHistory.pop();
+            this.historicalMoves.pop();
             this.currentMoveIndex--;
             this.canUndo = this.previousBoardStates.length > 0;
             this.lastMove = null;
@@ -417,13 +429,15 @@ export class ChessBoardComponent implements AfterViewInit {
     // Board State Check Methods
     public isLastMoveSquare(x: number, y: number): boolean {
         if (!this.lastMove) return false;
-        return (this.lastMove.from.x === x && this.lastMove.from.y === y) ||
-               (this.lastMove.to.x === x && this.lastMove.to.y === y);
+        const actual = this.displayToActual(x, y);
+        return (this.lastMove.from.x === actual.x && this.lastMove.from.y === actual.y) ||
+               (this.lastMove.to.x === actual.x && this.lastMove.to.y === actual.y);
     }
 
     public isLastMovePathSquare(x: number, y: number): boolean {
         if (!this.lastMove) return false;
 
+        const actual = this.displayToActual(x, y);
         const dx = this.lastMove.to.x - this.lastMove.from.x;
         const dy = this.lastMove.to.y - this.lastMove.from.y;
         const stepX = Math.sign(dx);
@@ -435,7 +449,7 @@ export class ChessBoardComponent implements AfterViewInit {
         let cy = this.lastMove.from.y + stepY;
 
         while (cx !== this.lastMove.to.x || cy !== this.lastMove.to.y) {
-            if (cx === x && cy === y) return true;
+            if (cx === actual.x && cy === actual.y) return true;
             cx += stepX;
             cy += stepY;
 
@@ -446,7 +460,8 @@ export class ChessBoardComponent implements AfterViewInit {
     }
 
     public isKingInCheck(x: number, y: number): boolean {
-        const piece = this.chessBoardView[x][y];
+        const actual = this.displayToActual(x, y);
+        const piece = this.chessBoardView[actual.x][actual.y];
         if (!piece || (piece.toLowerCase() !== 'k')) return false;
 
         // Check if this king is in check
@@ -455,47 +470,49 @@ export class ChessBoardComponent implements AfterViewInit {
 
     // Enhanced Move Logic
     public selectingpiece(x: number, y: number): void {
-        const key = x + "," + y;
-
-        // Handle board flipping
         const actualX = this.isBoardFlipped ? 7 - x : x;
         const actualY = this.isBoardFlipped ? 7 - y : y;
+        const key = `${actualX},${actualY}`;
 
-        // שלב 1: בדיקת אכילה (אם כבר בחרנו כלי קודם)
-        if (this.selectedSquare) {
-            // האם הלחיצה הנוכחית היא אחד המהלכים המותרים של הכלי הקודם?
-            const isActionLegal = this.pieceSafeSquare.some(coords => coords.x === actualX && coords.y === actualY);
-
-            if (isActionLegal) {
-                // ביצוע המהלך (אכילה/תנועה)
-                this.executeMove(this.selectedSquare.x, this.selectedSquare.y, actualX, actualY);
-
-                // איפוס בחירה אחרי מהלך מוצלח
-                this.selectedSquare = null;
-                this.pieceSafeSquare = [];
-                return; // חשוב! עוצרים כאן ולא מנסים לבחור את האויב שנאכל
-            }
-        }
-
-        // שלב 2: בחירת כלי חדש (אם לא אכלנו)
-        const piece = this.chessBoardView[actualX][actualY];
-
-        // בדיקה שהכלי שייך לשחקן הנוכחי (לפי אותיות גדולות/קטנות)
-        const isWhite = piece === piece?.toUpperCase();
-        const isCorrectColor = piece && (
-            (this.playerColor === Color.White && isWhite) ||
-            (this.playerColor === Color.Black && !isWhite)
+        const clickedPiece = this.chessBoardView[actualX][actualY];
+        const isWhitePiece = Boolean(clickedPiece && clickedPiece === clickedPiece.toUpperCase());
+        const isCorrectColor = clickedPiece && (
+            (this.playerColor === Color.White && isWhitePiece) ||
+            (this.playerColor === Color.Black && !isWhitePiece)
         );
 
-        if (isCorrectColor) {
-            this.selectedSquare = { x: actualX, y: actualY };
-            // שליפה מה-Map באמצעות המפתח המדויק
-            this.pieceSafeSquare = this.SafeSquare.get(key) || [];
-        } else {
-            // לחיצה על ריק או על אויב (שאינה אכילה חוקית) מבטלת בחירה
+        // אם כבר יש בחירת כלי, לבדוק אם נלחץ יעד חוקי
+        if (this.selectedSquare) {
+            const candidate = this.pieceSafeSquare.some(coords => coords.x === actualX && coords.y === actualY);
+            if (candidate) {
+                this.executeMove(this.selectedSquare.x, this.selectedSquare.y, actualX, actualY);
+                this.selectedSquare = null;
+                this.pieceSafeSquare = [];
+                return;
+            }
+            // אם נלחץ כלי של אותו צבע - בחר אותו במקום
+            if (isCorrectColor) {
+                this.selectedSquare = { x: actualX, y: actualY };
+                this.pieceSafeSquare = this.SafeSquare.get(key) || [];
+                return;
+            }
+
+            // אם נלחץ מקום לא חוקי, נתקן את הבחירה
             this.selectedSquare = null;
             this.pieceSafeSquare = [];
+            return;
         }
+
+        // בחירת כלי ראשון
+        if (isCorrectColor) {
+            this.selectedSquare = { x: actualX, y: actualY };
+            this.pieceSafeSquare = this.SafeSquare.get(key) || [];
+            return;
+        }
+
+        // לחיצה על ריק או על זה של היריב - ניקוי בחירה
+        this.selectedSquare = null;
+        this.pieceSafeSquare = [];
     }
 
     private executeMove(fromX: number, fromY: number, toX: number, toY: number): void {
@@ -532,11 +549,21 @@ export class ChessBoardComponent implements AfterViewInit {
         const englishMove = this.describeMove(pieceSymbol, fromSquare, toSquare, capturedPiece, this.chessBoard.playerColor);
 
         this.moveHistory.push({ notation: moveNotation, english: englishMove });
+        let moveType = MoveType.Normal;
+        if (this.isCastling(fromSquare, toSquare)) moveType = MoveType.Castling;
+        else if (this.isEnPassant(fromSquare, toSquare, pieceSymbol, capturedPiece)) moveType = MoveType.EnPassant;
+
+        this.historicalMoves.push({
+            from: { x: fromX, y: fromY },
+            to: { x: toX, y: toY },
+            type: moveType,
+        });
         this.currentMoveIndex = this.moveHistory.length - 1;
 
         // keep only last 50 moves in array (לצורך ביצועים וגלילה)
         if (this.moveHistory.length > 50) {
             this.moveHistory = this.moveHistory.slice(this.moveHistory.length - 50);
+            this.historicalMoves = this.historicalMoves.slice(this.historicalMoves.length - 50);
             this.currentMoveIndex = this.moveHistory.length - 1;
         }
 
@@ -550,6 +577,56 @@ export class ChessBoardComponent implements AfterViewInit {
         const maxNotes = 20;
         const start = Math.max(0, this.moveHistory.length - maxNotes);
         return this.moveHistory.slice(start).map((move, idx) => ({ index: start + idx, notation: move.notation, english: move.english }));
+    }
+
+    // שמור את מצב המשחק ב-localStorage (דרך שירות GameDbService)
+    // שמורה רשימת משחקים שניתן לבחור מהם מאוחר יותר
+    public saveGameToDatabase(): void {
+        const state: GameState = {
+            board: this.chessBoard.chessBoardView,
+            currentPlayer: this.chessBoard.playerColor,
+            castlingRights: {
+                whiteKingside: true,
+                whiteQueenside: true,
+                blackKingside: true,
+                blackQueenside: true,
+            },
+            enPassantTarget: null,
+            halfMoveClock: 0,
+            fullMoveNumber: this.moveCount,
+            moveHistory: this.historicalMoves,
+        };
+
+        const gameName = `משחק ${new Date().toLocaleString()}`;
+        this.gameDb.saveGame(gameName, state);
+        this.savedGames = this.gameDb.getAllGames();
+        this.saveStatusMessage = 'השמירה הסתיימה בהצלחה ✅';
+    }
+
+    // טוען משחק שנבחר מה-dropdown
+    public loadSelectedGame(): void {
+        if (!this.selectedSavedGameId) return;
+        const game = this.gameDb.loadGame(this.selectedSavedGameId);
+        if (!game) {
+            this.saveStatusMessage = 'לא נמצא משחק שצוין';
+            return;
+        }
+
+        this.chessBoard.setBoardState(game.board, game.currentPlayer);
+        this.chessBoardView = this.chessBoard.chessBoardView;
+        this.historicalMoves = game.moveHistory;
+        this.moveHistory = []; // Not available from הדרך הזו, נבנה מחדש באמצעות פעולות
+        this.currentMoveIndex = -1;
+        this.gameStatusMessage = 'המשחק נטען מ-DB';
+        this.saveStatusMessage = 'טעינה הושלמה ✅';
+    }
+
+    public deleteSelectedGame(): void {
+        if (!this.selectedSavedGameId) return;
+        this.gameDb.deleteGame(this.selectedSavedGameId);
+        this.savedGames = this.gameDb.getAllGames();
+        this.selectedSavedGameId = this.savedGames.length > 0 ? this.savedGames[0].id : null;
+        this.saveStatusMessage = 'משחק נמחק';
     }
 
     private describeMove(pieceSymbol: string, from: string, to: string, capturedPiece: FENChar | null, playerColor: Color): string {
@@ -777,6 +854,79 @@ export class ChessBoardComponent implements AfterViewInit {
         return this.selectedSquare !== null;
     }
 
+    // New Statistics Methods
+    public getWhiteCapturedCount(): number {
+        let count = 0;
+        const whitePieces = [1, 1, 2, 2, 2, 2, 8]; // K, Q, R, B, N, P counts
+        const startingPieces = { 'K': 1, 'Q': 1, 'R': 2, 'B': 2, 'N': 2, 'P': 8 };
+        for (const [piece, startCount] of Object.entries(startingPieces)) {
+            let currentCount = 0;
+            for (let x = 0; x < 8; x++) {
+                for (let y = 0; y < 8; y++) {
+                    if (this.chessBoardView[x][y] === piece.toUpperCase()) currentCount++;
+                }
+            }
+            count += startCount - currentCount;
+        }
+        return count;
+    }
+
+    public getBlackCapturedCount(): number {
+        let count = 0;
+        const startingPieces = { 'k': 1, 'q': 1, 'r': 2, 'b': 2, 'n': 2, 'p': 8 };
+        for (const [piece, startCount] of Object.entries(startingPieces)) {
+            let currentCount = 0;
+            for (let x = 0; x < 8; x++) {
+                for (let y = 0; y < 8; y++) {
+                    if (this.chessBoardView[x][y] === piece) currentCount++;
+                }
+            }
+            count += startCount - currentCount;
+        }
+        return count;
+    }
+
+    public getTotalPossibleMoves(): number {
+        return this.getMobilityScore();
+    }
+
+    public getCurrentPlayerLabel(): string {
+        return this.chessBoard.playerColor === Color.White ? '⚪ לבן' : '⚫ שחור';
+    }
+
+    public getBoardStatus(): string {
+        if (this.isCheckmate) return '♛ שח מט';
+        if (this.isStalemate) return 'פטרנצה';
+        if (this.chessBoard.isInCheck(this.chessBoard.playerColor)) return '⚠️ שח';
+        return '✓ בסדר';
+    }
+
+    public isCurrentPlayerInCheck(): boolean {
+        return this.chessBoard.isInCheck(this.chessBoard.playerColor);
+    }
+
+    public getAvailableCaptures(): number {
+        let captures = 0;
+        for (let x = 0; x < 8; x++) {
+            for (let y = 0; y < 8; y++) {
+                const piece = this.chessBoardView[x][y];
+                if (piece && this.isPieceColor(piece, this.chessBoard.playerColor)) {
+                    const key = x + "," + y;
+                    const moves = this.chessBoard.SafeSquare.get(key);
+                    if (moves) {
+                        for (const move of moves) {
+                            if (this.chessBoardView[move.x][move.y]) {
+                                captures++;
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return captures;
+    }
+
     public get selectedPieceSymbol(): string {
         if (!this.selectedSquare) return '';
         const piece = this.chessBoardView[this.selectedSquare.x][this.selectedSquare.y];
@@ -835,16 +985,28 @@ export class ChessBoardComponent implements AfterViewInit {
         return this.chessBoard.playerColor === Color.White ? 'לבן' : 'שחור';
     }
 
+    private displayToActual(x: number, y: number): { x: number; y: number } {
+        if (!this.isBoardFlipped) return { x, y };
+        return { x: 7 - x, y: 7 - y };
+    }
+
+    private actualToDisplay(x: number, y: number): { x: number; y: number } {
+        if (!this.isBoardFlipped) return { x, y };
+        return { x: 7 - x, y: 7 - y };
+    }
+
     public isSquareSafeForSelectedPiece(x: number, y: number): boolean {
         if (!this.selectedSquare) return false;
+        const actual = this.displayToActual(x, y);
         const key = this.selectedSquare.x + "," + this.selectedSquare.y;
         const moves = this.chessBoard.SafeSquare.get(key);
         if (!moves) return false;
-        return moves.some(move => move.x === x && move.y === y);
+        return moves.some(move => move.x === actual.x && move.y === actual.y);
     }
 
     public isCaptureMoveForSelectedPiece(x: number, y: number): boolean {
-        const targetPiece = this.chessBoardView[x][y];
+        const actual = this.displayToActual(x, y);
+        const targetPiece = this.chessBoardView[actual.x][actual.y];
         return targetPiece !== null && this.isSquareSafeForSelectedPiece(x, y);
     }
 

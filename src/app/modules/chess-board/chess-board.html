@@ -1,5 +1,5 @@
 <div class="chess-app-container">
-  <!-- Main Board Section - Top -->
+  <!-- Main Board Section -->
   <div class="main-board-section">
     <div class="board-header">
       <div class="game-info-bar">
@@ -26,6 +26,7 @@
           <button class="control-btn primary" (click)="startNewGame()">משחק חדש</button>
           <button class="control-btn secondary" (click)="undoLastMove()" [disabled]="!canUndo">בטל</button>
           <button class="control-btn secondary" (click)="flipBoard()">הפוך</button>
+          <button class="control-btn" (click)="saveGameToDatabase()">שמור GameDB</button>
         </div>
       </div>
     </div>
@@ -63,115 +64,120 @@
     </div>
   </div>
 
-  <!-- Side Panel - Compact -->
-  <div class="side-panel-compact">
-    <!-- Search/Selection Panel -->
-    <div class="search-panel">
-      <div class="search-header">
-        <h3 class="search-title">🎨 התאמה אישית</h3>
-      </div>
+  <!-- Side Panel with Tabs -->
+  <div class="side-panel">
+    <!-- Tab Navigation -->
+    <div class="tab-nav">
+      <button class="tab-btn" [class.active]="activeTab === 'settings'" (click)="activeTab = 'settings'">הגדרות</button>
+      <button class="tab-btn" [class.active]="activeTab === 'stats'" (click)="activeTab = 'stats'">סטטיסטיקה</button>
+      <button class="tab-btn" [class.active]="activeTab === 'moves'" (click)="activeTab = 'moves'">מהלכים</button>
+    </div>
 
-      <div class="search-section">
-        <label class="search-label">🎯 מצב משחק</label>
-        <div class="search-options">
-          <button class="option-btn" [class.selected]="gameMode === 'blitz'" (click)="setGameMode('blitz')">⚡ בליץ</button>
-          <button class="option-btn" [class.selected]="gameMode === 'rapid'" (click)="setGameMode('rapid')">🏃 מהיר</button>
-          <button class="option-btn" [class.selected]="gameMode === 'classical'" (click)="setGameMode('classical')">👑 קלאסי</button>
-          <button class="option-btn" [class.selected]="gameMode === 'classic'" (click)="setGameMode('classic')">🎮 רגיל</button>
+    <!-- Tab Content -->
+    <div class="tab-content">
+      <!-- Settings Tab -->
+      <div class="tab-panel" *ngIf="activeTab === 'settings'">
+        <div class="section">
+          <h4 class="section-title">מצב משחק</h4>
+          <div class="option-grid">
+            <button class="option-btn" [class.selected]="gameMode === 'blitz'" (click)="setGameMode('blitz')">⚡ בליץ</button>
+            <button class="option-btn" [class.selected]="gameMode === 'rapid'" (click)="setGameMode('rapid')">🏃 מהיר</button>
+            <button class="option-btn" [class.selected]="gameMode === 'classical'" (click)="setGameMode('classical')">👑 קלאסי</button>
+            <button class="option-btn" [class.selected]="gameMode === 'classic'" (click)="setGameMode('classic')">🎮 רגיל</button>
+          </div>
+        </div>
+
+        <div class="section">
+          <h4 class="section-title">עיצוב לוח</h4>
+          <div class="option-grid">
+            <button class="option-btn" [class.selected]="boardTheme === 'classic'" (click)="setBoardTheme('classic')">♟️ קלאסי</button>
+            <button class="option-btn" [class.selected]="boardTheme === 'wood'" (click)="setBoardTheme('wood')">🌳 עץ</button>
+            <button class="option-btn" [class.selected]="boardTheme === 'marble'" (click)="setBoardTheme('marble')">💎 שיש</button>
+            <button class="option-btn" [class.selected]="boardTheme === 'neon'" (click)="setBoardTheme('neon')">🌈 ניאון</button>
+            <button class="option-btn" [class.selected]="boardTheme === 'chesscom'" (click)="setBoardTheme('chesscom')">♛ Chess.com</button>
+          </div>
+        </div>
+
+        <div class="section">
+          <h4 class="section-title">סגנון חיילים</h4>
+          <div class="option-grid">
+            <button class="option-btn" [class.selected]="pieceTheme === 'standard'" (click)="setPieceTheme('standard')">📝 סטנדרטי</button>
+            <button class="option-btn" [class.selected]="pieceTheme === 'modern'" (click)="setPieceTheme('modern')">✨ מודרני</button>
+            <button class="option-btn" [class.selected]="pieceTheme === 'retro'" (click)="setPieceTheme('retro')">🎨 רטרו</button>
+            <button class="option-btn" [class.selected]="pieceTheme === 'cute'" (click)="setPieceTheme('cute')">😊 חמוד</button>
+            <button class="option-btn" [class.selected]="pieceTheme === 'chesscom'" (click)="setPieceTheme('chesscom')">♛ Chess.com</button>
+          </div>
         </div>
       </div>
 
-      <div class="search-section">
-        <label class="search-label">🎨 עיצוב לוח</label>
-        <div class="search-options">
-          <button class="option-btn" [class.selected]="boardTheme === 'classic'" (click)="setBoardTheme('classic')">♟️ קלאסי</button>
-          <button class="option-btn" [class.selected]="boardTheme === 'wood'" (click)="setBoardTheme('wood')">🌳 עץ</button>
-          <button class="option-btn" [class.selected]="boardTheme === 'marble'" (click)="setBoardTheme('marble')">💎 שיש</button>
-          <button class="option-btn" [class.selected]="boardTheme === 'neon'" (click)="setBoardTheme('neon')">🌈 ניאון</button>
-          <button class="option-btn" [class.selected]="boardTheme === 'chesscom'" (click)="setBoardTheme('chesscom')">♛ Chess.com</button>
+      <!-- Stats Tab -->
+      <div class="tab-panel" *ngIf="activeTab === 'stats'">
+        <div class="stats-list">
+          <div class="stat-item">
+            <span class="stat-label">שחקן נוכחי:</span>
+            <span class="stat-value">{{ getCurrentPlayerLabel() }}</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">סטטוס משחק:</span>
+            <span class="stat-value">{{ getBoardStatus() }}</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">מהלכים אפשריים:</span>
+            <span class="stat-value">{{ getTotalPossibleMoves() }}</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">חיילים לבנים שנאכלו:</span>
+            <span class="stat-value">{{ getWhiteCapturedCount() }}</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">חיילים שחורים שנאכלו:</span>
+            <span class="stat-value">{{ getBlackCapturedCount() }}</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">מהלכי לכידה אפשריים:</span>
+            <span class="stat-value">{{ getAvailableCaptures() }}</span>
+          </div>
+          <div class="stat-item" [class.danger]="isCurrentPlayerInCheck()">
+            <span class="stat-label">שח:</span>
+            <span class="stat-value">{{ isCurrentPlayerInCheck() ? 'כן' : 'לא' }}</span>
+          </div>
         </div>
       </div>
 
-      <div class="search-section">
-        <label class="search-label">⚙️ סגנון חיילים</label>
-        <div class="search-options">
-          <button class="option-btn" [class.selected]="pieceTheme === 'standard'" (click)="setPieceTheme('standard')">📝 סטנדרטי</button>
-          <button class="option-btn" [class.selected]="pieceTheme === 'modern'" (click)="setPieceTheme('modern')">✨ מודרני</button>
-          <button class="option-btn" [class.selected]="pieceTheme === 'retro'" (click)="setPieceTheme('retro')">📼 רטרו</button>
-          <button class="option-btn" [class.selected]="pieceTheme === 'cute'" (click)="setPieceTheme('cute')">😊 חמוד</button>
-          <button class="option-btn" [class.selected]="pieceTheme === 'chesscom'" (click)="setPieceTheme('chesscom')">♛ Chess.com</button>
+      <!-- Moves Tab -->
+      <div class="tab-panel" *ngIf="activeTab === 'moves'">
+        <div class="moves-header">
+          <h4 class="section-title">היסטוריית מהלכים</h4>
+          <span class="move-count">{{ moveCount }} מהלכים</span>
         </div>
-      </div>
-
-      <div class="search-section">
-        <label class="search-label">🔊 הגדרות</label>
-        <div class="settings-options">
-          <label class="setting-toggle">
-            <input type="checkbox" [(ngModel)]="soundEnabled">
-            <span class="toggle-slider"></span>
-            <span class="toggle-label">צלילים</span>
-          </label>
+        <div class="moves-list">
+          <div *ngFor="let move of getRecentMoves()" class="move-item" [class.recent]="move.index === currentMoveIndex">
+            <div class="move-number">{{ move.index + 1 }}</div>
+            <div class="move-details">
+              <div class="move-notation">{{ move.notation }}</div>
+              <div class="move-description">{{ move.english }}</div>
+            </div>
+          </div>
         </div>
       </div>
     </div>
 
-    <!-- Clock & Time Control -->
-    <div class="clock-panel">
-      <h4 class="panel-title">⏱️ שעון</h4>
-      <div class="timer-row">
-        <div class="timer-box">
-          <span class="timer-label">לבן</span>
-          <strong>{{ whiteTimeString }}</strong>
-        </div>
-        <div class="timer-box">
-          <span class="timer-label">שחור</span>
-          <strong>{{ blackTimeString }}</strong>
-        </div>
-      </div>
-      <div class="custom-time-control">
-        <label>דקה:</label>
-        <input type="number" min="1" max="60" [(ngModel)]="customMinutes" />
-        <label>שניה:</label>
-        <input type="number" min="0" max="59" [(ngModel)]="customSeconds" />
-        <button class="control-btn primary" (click)="applyCustomTime()">קבע זמן מותאם</button>
-      </div>
-      <div class="time-mode-buttons">
-        <button class="mode-btn" [class.active]="gameMode==='bullet'" (click)="setGameMode('bullet')">Bullet</button>
-        <button class="mode-btn" [class.active]="gameMode==='blitz'" (click)="setGameMode('blitz')">Blitz</button>
-        <button class="mode-btn" [class.active]="gameMode==='rapid'" (click)="setGameMode('rapid')">Rapid</button>
-        <button class="mode-btn" [class.active]="gameMode==='classical'" (click)="setGameMode('classical')">Classical</button>
-        <button class="mode-btn" [class.active]="gameMode==='custom'" (click)="setGameMode('custom')">Custom</button>
-      </div>
-    </div>
+    <!-- Database Section -->
+    <div class="database-section">
+      <h4 class="section-title">ניהול משחקים</h4>
 
-    <!-- Game Stats - Compact -->
-    <div class="stats-panel">
-      <div class="stat-item">
-        <span class="stat-icon">🔢</span>
-        <span class="stat-label">מהלכים:</span>
-        <span class="stat-value">{{ moveCount }}</span>
-      </div>
-      <div class="stat-item">
-        <span class="stat-icon">🎯</span>
-        <span class="stat-label">נאכלו:</span>
-        <span class="stat-value">{{ capturedPiecesCount }}</span>
-      </div>
-      <div class="stat-item">
-        <span class="stat-icon">📊</span>
-        <span class="stat-label">יתרון:</span>
-        <span class="stat-value advantage" [style.color]="getAdvantageColor()">{{ getPositionAdvantage() }}</span>
-      </div>
-    </div>
+      <select [(ngModel)]="selectedSavedGameId" class="game-select">
+        <option [value]="null" disabled selected>בחר משחק מהרשימה...</option>
+        <option *ngFor="let game of savedGames" [value]="game.id">{{ game.name }} - {{ game.createdAt | date:'short' }}</option>
+      </select>
 
-    <!-- Move History - Compact -->
-    <div class="history-panel">
-      <h4 class="history-title">📜 מהלך אחרון</h4>
-      <div class="move-list" #moveList>
-        <div *ngFor="let move of getRecentMoves()" class="move-item" [class.recent]="move.index === currentMoveIndex">
-          <div class="notation">{{ move.index + 1 }}. {{ move.notation }}</div>
-          <div class="english">{{ move.english }}</div>
-        </div>
+      <div class="db-buttons">
+        <button class="db-btn load-btn" (click)="loadSelectedGame()" [disabled]="!selectedSavedGameId">📂 טען משחק</button>
+        <button class="db-btn save-btn" (click)="saveGameToDatabase()">💾 שמור עכשיו</button>
+        <button class="db-btn delete-btn" (click)="deleteSelectedGame()" [disabled]="!selectedSavedGameId">🗑️ מחק</button>
       </div>
+
+      <div class="save-status" *ngIf="saveStatusMessage">{{ saveStatusMessage }}</div>
     </div>
   </div>
 </div>
